@@ -73,3 +73,26 @@ func TestClickHouseStorage(t *testing.T) {
 	s.initialize(t)
 	s.RunAll(t)
 }
+
+// TestClickHouseSpanWithLinkAttributes writes a span containing link attributes
+// and verifies the INSERT succeeds. This exercises the MV push path for
+// link_attribute_metadata_mv, which references links.bool_attributes.key as a
+// subcolumn. That subcolumn only exists when the spans table is created with
+// SETTINGS flatten_nested=0; without it the INSERT fails with
+// "Not found column or subcolumn links.bool_attributes.key in block".
+func TestClickHouseSpanWithLinkAttributes(t *testing.T) {
+	SkipUnlessEnv(t, "clickhouse")
+	s := &ClickHouseStorageIntegration{
+		StorageIntegration: StorageIntegration{
+			Capabilities: capabilities.ClickHouse(),
+		},
+	}
+	s.CleanUp = s.cleanUp
+	s.initialize(t)
+	defer s.cleanUp(t)
+
+	trace := s.getTraceFixture(t, "link_attributes_trace")
+	err := s.TraceWriter.WriteTraces(context.Background(), trace)
+	require.NoError(t, err, "writing span with link attributes should succeed; "+
+		"failure indicates spans table was created without SETTINGS flatten_nested=0")
+}
